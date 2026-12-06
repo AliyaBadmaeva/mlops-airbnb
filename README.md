@@ -1,0 +1,110 @@
+# MLOps-проект: прогноз цены объявления Inside Airbnb
+
+Курсовой проект ML/DLOps (НИУ ВШЭ, «Аналитика больших данных»).
+
+## Задача и данные
+
+- **Задача:** регрессия — по характеристикам объявления (тип жилья, вместимость, район, отзывы, рейтинг хоста и т. д.) предсказать цену за ночь `price`.
+- **Данные:** снимок Inside Airbnb, подготовленный CSV в S3-совместимом хранилище Yandex Object Storage:
+  `s3://mlops26-course-bucket/prepared/train.csv` (endpoint `https://storage.yandexcloud.net`, регион `ru-central1`).
+  Данные читаются напрямую из S3 через `boto3`, скачивать файл вручную не нужно.
+- **Метрики:** MAE, RMSE, R² на отложенной тестовой выборке (20 %).
+- **Модель:** `sklearn.Pipeline` = приведение типов → `ColumnTransformer` (числовые: медиана + StandardScaler; категориальные: мода + OneHotEncoder) → `HistGradientBoostingRegressor` на `log1p(price)`.
+
+Признаки выбираются автоматически по train: исключаются id, ссылки, свободный текст, даты, почти пустые колонки и признаки-утечки (`estimated_revenue_*`, посчитанные из цены).
+
+## Структура
+
+```
+.
+├── notebooks/
+│   ├── 01_training.ipynb      # ДЗ1: чтение из S3, split, преобразования, обучение, метрики
+│   └── 02_pipeline.ipynb      # ДЗ1: единый sklearn Pipeline, model.pkl, загрузка и предсказание
+├── src/
+│   ├── config.py              # настройки из переменных окружения
+│   ├── data.py                # чтение CSV из S3 (boto3), очистка целевой переменной
+│   ├── features.py            # выбор признаков, TypeCaster
+│   ├── pipeline.py            # сборка / оценка / сохранение Pipeline
+│   ├── train.py               # batch-обучение (Docker-сервис train)
+│   └── api.py                 # FastAPI: POST /predict (Docker-сервис api)
+├── docker/
+│   ├── train.Dockerfile
+│   └── api.Dockerfile
+├── compose.yaml               # train -> api, общий volume model-data
+├── requirements.txt           # ядро (Docker, CI)
+├── requirements-dev.txt       # + Jupyter и инструменты для локальной работы
+└── .env.example               # шаблон переменных окружения
+```
+
+## Настройка S3
+
+Ключи **не хранятся в Git**, в образах и в `compose.yaml`. Они передаются через переменные окружения. Скопируйте шаблон и впишите ключи:
+
+```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+
+| Переменная | Назначение | Значение по умолчанию |
+|---|---|---|
+| `AWS_ACCESS_KEY_ID` | ID ключа доступа к S3 | — (обязательно) |
+| `AWS_SECRET_ACCESS_KEY` | секретный ключ S3 | — (обязательно) |
+| `AWS_DEFAULT_REGION` | регион | `ru-central1` |
+| `S3_ENDPOINT_URL` | endpoint S3-совместимого хранилища | `https://storage.yandexcloud.net` |
+| `S3_BUCKET` | bucket | `mlops26-course-bucket` |
+| `S3_KEY` | key объекта | `prepared/train.csv` |
+| `TARGET` | целевая колонка | `price` |
+| `DATA_LOCAL_PATH` | необязательно: локальная копия CSV, если S3 недоступен | — |
+
+Файл `.env` подхватывают ноутбуки и скрипты (через `python-dotenv`) и `docker compose` (через `env_file`).
+
+## Локальный запуск
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+
+jupyter lab                         # ноутбуки из папки notebooks/ — Run All сверху вниз
+python -m src.train                 # обучение -> artifacts/model.pkl, metrics.json
+```
+
+## Docker: обучение + API
+
+```bash
+docker compose up --build
+```
+
+1. Сервис `train` читает данные из S3, обучает Pipeline, сохраняет `model.pkl` в volume `model-data` и завершается с кодом 0.
+2. Сервис `api` стартует только после успешного `train` (`depends_on: condition: service_completed_successfully`), загружает `model.pkl` из того же volume и слушает порт 8000.
+
+Пример запроса (готовое тело запроса из тестовой выборки сохраняется при обучении и отдаётся по `GET /example`):
+
+```bash
+curl http://localhost:8000/example -o request.json
+curl -X POST http://localhost:8000/predict -H "Content-Type: application/json" -d @request.json
+```
+
+Можно передать только часть признаков — недостающие заполнятся импьютерами:
+
+```bash
+curl -X POST http://localhost:8000/predict \
+  -H "Content-Type: application/json" \
+  -d '{"features": {"room_type": "Entire home/apt", "accommodates": 4, "bedrooms": 2}}'
+```
+
+Windows PowerShell:
+
+```powershell
+Invoke-RestMethod http://localhost:8000/predict -Method Post -ContentType "application/json" `
+  -Body '{"features": {"room_type": "Entire home/apt", "accommodates": 4, "bedrooms": 2}}'
+```
+
+Ответ:
+
+```json
+{"prediction": 135.14, "model_version": "airbnb-price-1", "missing_features": ["..."]}
+```
+
+Другие эндпоинты: `GET /health`, `GET /model` (список признаков), документация Swagger — http://localhost:8000/docs.
+
+Остановить и удалить volume: `docker compose down -v`.

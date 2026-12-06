@@ -4,14 +4,17 @@
 
 ## Задача и данные
 
-- **Задача:** регрессия — по характеристикам объявления (тип жилья, вместимость, район, отзывы, рейтинг хоста и т. д.) предсказать цену за ночь `price`.
-- **Данные:** снимок Inside Airbnb, подготовленный CSV в S3-совместимом хранилище Yandex Object Storage:
+- **Задача:** регрессия — предсказать цену за ночь `price` объявления Airbnb по его характеристикам.
+- **Данные:** снимок Inside Airbnb по Лондону от 21.03.2026, подготовленный CSV в Yandex Object Storage:
   `s3://mlops26-course-bucket/prepared/train.csv` (endpoint `https://storage.yandexcloud.net`, регион `ru-central1`).
-  Данные читаются напрямую из S3 через `boto3`, скачивать файл вручную не нужно.
+  5 724 объявления, 13 колонок:
+  - числовые: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`, `minimum_nights`;
+  - категориальные: `neighbourhood_cleansed` (33 района), `property_type` (51 тип), `room_type` (4 типа);
+  - служебные, не используются: `listing_id`, `snapshot_date`;
+  - цель: `price` (медиана ≈ 168, есть сильные выбросы до 23 686).
+  Пропусков почти нет (< 0,5 % в `bathrooms`, `bedrooms`, `beds`).
 - **Метрики:** MAE, RMSE, R² на отложенной тестовой выборке (20 %).
 - **Модель:** `sklearn.Pipeline` = приведение типов → `ColumnTransformer` (числовые: медиана + StandardScaler; категориальные: мода + OneHotEncoder) → `HistGradientBoostingRegressor` на `log1p(price)`.
-
-Признаки выбираются автоматически по train: исключаются id, ссылки, свободный текст, даты, почти пустые колонки и признаки-утечки (`estimated_revenue_*`, посчитанные из цены).
 
 ## Структура
 

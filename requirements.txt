@@ -1,0 +1,9 @@
+# Ядро проекта: обучение, API, тесты (то же ставится в Docker и в CI)
+numpy==2.2.6
+pandas==2.2.3
+scikit-learn==1.6.1
+boto3==1.38.23
+fastapi==0.115.12
+pydantic==2.11.4
+uvicorn==0.34.2
+python-dotenv==1.1.0

@@ -1,0 +1,12 @@
+.env
+secretkeys.py
+.git
+.venv
+venv
+data
+artifacts
+mlruns
+notebooks
+tests
+__pycache__
+*.pkl

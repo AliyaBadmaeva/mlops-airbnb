@@ -1,0 +1,13 @@
+name: mlops-airbnb
+
+services:
+  train:
+    build:
+      context: .
+      dockerfile: docker/train.Dockerfile
+    env_file: .env            # ключи S3 и настройки; .env не хранится в Git
+    volumes:
+      - model-data:/artifacts
+
+volumes:
+  model-data:

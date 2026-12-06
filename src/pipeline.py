@@ -27,9 +27,41 @@ DEFAULT_PARAMS = {
 }
 
 
+def has_snapshots(X: pd.DataFrame, column: str = config.SNAPSHOT_COLUMN) -> bool:
+    return column in X.columns and X[column].nunique(dropna=True) >= 2
+
+
+def split_by_snapshot(X: pd.DataFrame, y: pd.Series,
+                      column: str = config.SNAPSHOT_COLUMN) -> dict[str, tuple[pd.DataFrame, pd.Series]]:
+    """Разбиение по времени: самый ранний снимок — train, самый поздний — test,
+    промежуточные — valid (если снимков два, valid пустой)."""
+    dates = sorted(X[column].dropna().unique())
+    if len(dates) < 2:
+        raise ValueError(f"Для разбиения по времени нужно минимум 2 значения {column!r}")
+    is_train = X[column] == dates[0]
+    is_test = X[column] == dates[-1]
+    is_valid = ~(is_train | is_test)
+    return {name: (X[mask], y[mask]) for name, mask in
+            (("train", is_train), ("valid", is_valid), ("test", is_test))}
+
+
 def split_data(X: pd.DataFrame, y: pd.Series, test_size: float = config.TEST_SIZE,
                random_state: int = config.RANDOM_STATE):
+    """train/test: по снимкам (март -> сентябрь), если они есть, иначе случайно."""
+    if config.SPLIT_MODE == "time" and has_snapshots(X):
+        parts = split_by_snapshot(X, y)
+        (X_train, y_train), (X_test, y_test) = parts["train"], parts["test"]
+        return X_train, X_test, y_train, y_test
     return train_test_split(X, y, test_size=test_size, random_state=random_state)
+
+
+def validation_part(X: pd.DataFrame, y: pd.Series):
+    """Валидационный снимок (июнь) или None, если разбиение не по времени."""
+    if config.SPLIT_MODE == "time" and has_snapshots(X):
+        X_valid, y_valid = split_by_snapshot(X, y)["valid"]
+        if len(X_valid):
+            return X_valid, y_valid
+    return None
 
 
 def make_regressor(model_name: str = DEFAULT_MODEL, params: dict | None = None,

@@ -13,7 +13,7 @@ from pathlib import Path
 from src import config
 from src.data import prepare_dataset, read_data, to_json_value
 from src.pipeline import (DEFAULT_MODEL, DEFAULT_PARAMS, evaluate, feature_columns, fit_pipeline,
-                          save_pipeline, split_data)
+                          save_pipeline, split_data, validation_part)
 
 
 def main(argv=None) -> dict:
@@ -29,6 +29,11 @@ def main(argv=None) -> dict:
 
     pipeline = fit_pipeline(X_train, y_train, model_name=args.model)
     metrics = evaluate(pipeline, X_test, y_test)
+    valid = validation_part(X, y)
+    if valid is not None:
+        valid_metrics = evaluate(pipeline, *valid)
+        valid_metrics["rows"] = valid_metrics.pop("test_rows")
+        metrics.update({f"valid_{name}": value for name, value in valid_metrics.items()})
     metrics.update({"train_rows": int(len(X_train)), "model": args.model,
                     "features": len(feature_columns(pipeline))})
 

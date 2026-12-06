@@ -4,16 +4,25 @@
 
 ## Задача и данные
 
-- **Задача:** регрессия — предсказать цену за ночь `price` объявления Airbnb по его характеристикам.
-- **Данные:** снимок Inside Airbnb по Лондону от 21.03.2026, подготовленный CSV в Yandex Object Storage:
-  `s3://mlops26-course-bucket/prepared/train.csv` (endpoint `https://storage.yandexcloud.net`, регион `ru-central1`).
-  5 724 объявления, 13 колонок:
-  - числовые: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`, `minimum_nights`;
-  - категориальные: `neighbourhood_cleansed` (33 района), `property_type` (51 тип), `room_type` (4 типа);
-  - служебные, не используются: `listing_id`, `snapshot_date`;
-  - цель: `price` (медиана ≈ 168, есть сильные выбросы до 23 686).
-  Пропусков почти нет (< 0,5 % в `bathrooms`, `bedrooms`, `beds`).
-- **Метрики:** MAE, RMSE, R² на отложенной тестовой выборке (20 %).
+- **Задача:** регрессия — предсказать цену за ночь `price` объявления Airbnb в Лондоне по его характеристикам.
+- **Данные:** Inside Airbnb London, подготовленный CSV в Yandex Object Storage:
+  `s3://mlops26-course-bucket/prepared/listings.csv` (endpoint `https://storage.yandexcloud.net`, регион `ru-central1`).
+  Данные читаются напрямую из S3 через `boto3`, скачивать файл вручную не нужно.
+  20 151 объявление, 13 колонок, три снимка:
+
+  | Снимок | Объявлений | Роль |
+  |---|---|---|
+  | 2026-03-21 (март) | 5 997 | train |
+  | 2026-06-19 (июнь) | 7 193 | validation |
+  | 2026-09-17 (сентябрь) | 6 961 | test |
+
+  Модель видит только мартовский снимок, а проверяется на более поздних. Часть объявлений повторяется между снимками (те же квартиры в другое время), часть — новые.
+  - числовые признаки: `latitude`, `longitude`, `accommodates`, `bathrooms`, `bedrooms`, `beds`, `minimum_nights`;
+  - категориальные: `neighbourhood_cleansed` (районы), `property_type` (тип объекта), `room_type` (тип размещения);
+  - служебные, в модель не идут: `listing_id`, `snapshot_date`;
+  - цель: `price` — сильно скошена вправо, есть выбросы.
+- **Разбиение:** по времени, по колонке `snapshot_date` (самый ранний снимок — train, промежуточный — validation, самый поздний — test). Если снимок в данных один, используется случайное разбиение 80/20 (`SPLIT_MODE=random`).
+- **Метрики:** MAE (основная), RMSE, R² на validation и test.
 - **Модель:** `sklearn.Pipeline` = приведение типов → `ColumnTransformer` (числовые: медиана + StandardScaler; категориальные: мода + OneHotEncoder) → `HistGradientBoostingRegressor` на `log1p(price)`.
 
 ## Структура
@@ -54,7 +63,8 @@ cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
 | `AWS_DEFAULT_REGION` | регион | `ru-central1` |
 | `S3_ENDPOINT_URL` | endpoint S3-совместимого хранилища | `https://storage.yandexcloud.net` |
 | `S3_BUCKET` | bucket | `mlops26-course-bucket` |
-| `S3_KEY` | key объекта | `prepared/train.csv` |
+| `S3_KEY` | key объекта | `prepared/listings.csv` |
+| `SPLIT_MODE` | `time` — по снимкам, `random` — случайно | `time` |
 | `TARGET` | целевая колонка | `price` |
 | `DATA_LOCAL_PATH` | необязательно: локальная копия CSV, если S3 недоступен | — |
 
@@ -102,10 +112,10 @@ Invoke-RestMethod http://localhost:8000/predict -Method Post -ContentType "appli
   -Body '{"features": {"room_type": "Entire home/apt", "accommodates": 4, "bedrooms": 2}}'
 ```
 
-Ответ:
+Ответ (число зависит от обученной модели):
 
 ```json
-{"prediction": 135.14, "model_version": "airbnb-price-1", "missing_features": ["..."]}
+{"prediction": 187.5, "model_version": "airbnb-price-1", "missing_features": ["..."]}
 ```
 
 Другие эндпоинты: `GET /health`, `GET /model` (список признаков), документация Swagger — http://localhost:8000/docs.

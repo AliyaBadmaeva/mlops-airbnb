@@ -9,5 +9,24 @@ services:
     volumes:
       - model-data:/artifacts
 
+  api:
+    build:
+      context: .
+      dockerfile: docker/api.Dockerfile
+    environment:
+      MODEL_PATH: /artifacts/model.pkl
+    volumes:
+      - model-data:/artifacts:ro
+    ports:
+      - "8000:8000"
+    depends_on:
+      train:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
 volumes:
   model-data:

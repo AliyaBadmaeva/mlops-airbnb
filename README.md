@@ -32,7 +32,8 @@
 ├── notebooks/
 │   ├── 01_training.ipynb      # ДЗ1: чтение из S3, split, преобразования, обучение, метрики
 │   ├── 02_pipeline.ipynb      # ДЗ1: единый sklearn Pipeline, model.pkl, загрузка и предсказание
-│   └── 03_mlflow.ipynb        # ДЗ2: эксперименты MLflow и сравнение через search_runs()
+│   ├── 03_mlflow.ipynb        # ДЗ2: эксперименты MLflow и сравнение через search_runs()
+│   └── 04_statistics.ipynb    # доп. задание: bootstrap-сравнение двух моделей
 ├── src/
 │   ├── config.py              # настройки из переменных окружения
 │   ├── data.py                # чтение CSV из S3 (boto3), очистка целевой переменной
@@ -40,8 +41,9 @@
 │   ├── pipeline.py            # сборка / оценка / сохранение Pipeline, разбиение по снимкам
 │   ├── train.py               # batch-обучение (Docker-сервис train)
 │   ├── api.py                 # FastAPI: POST /predict (Docker-сервис api)
-│   └── predict_batch.py       # CSV с предсказаниями для Streamlit
-├── tests/                     # pytest: данные, Pipeline, save/load, API
+│   ├── predict_batch.py       # CSV с предсказаниями для Streamlit
+│   └── stats.py               # bootstrap и перестановочный тест
+├── tests/                     # pytest: данные, Pipeline, save/load, API, статистика
 ├── predictions/               # baseline.csv (июнь) и new.csv (сентябрь) для Streamlit
 ├── docker/
 │   ├── train.Dockerfile
@@ -151,6 +153,7 @@ pytest
 | `tests/test_data.py` | чтение CSV из S3 (мок), запасной локальный файл, разбор `s3://`, очистка цены, выбор признаков |
 | `tests/test_pipeline.py` | структура Pipeline, преобразования без пропусков, число предсказаний, новые категории, save/load, разбиение по снимкам |
 | `tests/test_api.py` | `POST /predict` через `fastapi.testclient.TestClient`, частичные и неверные запросы |
+| `tests/test_stats.py` | bootstrap-интервалы и тесты значимости |
 
 ## CI
 
@@ -169,3 +172,12 @@ streamlit run app.py
 Новую выборку можно загрузить в боковой панели:
 - CSV с колонкой прогноза (`prediction`, `pred`, `y_pred`, `predicted_price` …) и, если есть, истинной ценой (`target`, `price`, `actual`);
 - или CSV с сырыми признаками в формате `listings.csv` — тогда прогноз посчитает `artifacts/model.pkl`.
+
+## Дополнительное задание: статистика
+
+`notebooks/04_statistics.ipynb`, код — `src/stats.py`.
+
+- **Модели:** A — текущая модель сервиса (HistGradientBoosting), B — кандидат RandomForest, лучший запуск в MLflow.
+- **Гипотеза:** H0: MAE_A = MAE_B; H1: MAE_A ≠ MAE_B, α = 0.05.
+- **Метод:** обучение на марте; на июне и сентябре — 95% bootstrap-интервалы MAE каждой модели, парный bootstrap разницы MAE_A − MAE_B и перестановочный тест.
+- **Решение:** B рекомендуется, только если интервал разницы целиком выше нуля на обеих выборках. Итог — в последней ячейке ноутбука.

@@ -31,12 +31,13 @@
 .
 ├── notebooks/
 │   ├── 01_training.ipynb      # ДЗ1: чтение из S3, split, преобразования, обучение, метрики
-│   └── 02_pipeline.ipynb      # ДЗ1: единый sklearn Pipeline, model.pkl, загрузка и предсказание
+│   ├── 02_pipeline.ipynb      # ДЗ1: единый sklearn Pipeline, model.pkl, загрузка и предсказание
+│   └── 03_mlflow.ipynb        # ДЗ2: эксперименты MLflow и сравнение через search_runs()
 ├── src/
 │   ├── config.py              # настройки из переменных окружения
 │   ├── data.py                # чтение CSV из S3 (boto3), очистка целевой переменной
 │   ├── features.py            # выбор признаков, TypeCaster
-│   ├── pipeline.py            # сборка / оценка / сохранение Pipeline
+│   ├── pipeline.py            # сборка / оценка / сохранение Pipeline, разбиение по снимкам
 │   ├── train.py               # batch-обучение (Docker-сервис train)
 │   └── api.py                 # FastAPI: POST /predict (Docker-сервис api)
 ├── docker/
@@ -44,7 +45,7 @@
 │   └── api.Dockerfile
 ├── compose.yaml               # train -> api, общий volume model-data
 ├── requirements.txt           # ядро (Docker, CI)
-├── requirements-dev.txt       # + Jupyter и инструменты для локальной работы
+├── requirements-dev.txt       # + Jupyter, MLflow, Streamlit, pytest
 └── .env.example               # шаблон переменных окружения
 ```
 
@@ -112,12 +113,22 @@ Invoke-RestMethod http://localhost:8000/predict -Method Post -ContentType "appli
   -Body '{"features": {"room_type": "Entire home/apt", "accommodates": 4, "bedrooms": 2}}'
 ```
 
-Ответ (число зависит от обученной модели):
+Ответ на запрос из `/example`:
 
 ```json
-{"prediction": 187.5, "model_version": "airbnb-price-1", "missing_features": ["..."]}
+{"prediction": 251.82, "model_version": "airbnb-price-1", "missing_features": []}
 ```
 
 Другие эндпоинты: `GET /health`, `GET /model` (список признаков), документация Swagger — http://localhost:8000/docs.
 
 Остановить и удалить volume: `docker compose down -v`.
+
+## MLflow
+
+`notebooks/03_mlflow.ipynb` — 5 запусков: Ridge (2 значения `alpha`), HistGradientBoosting (2 набора параметров), RandomForest. Для каждого логируются гиперпараметры, метрики на validation (июнь) и test (сентябрь), обученный Pipeline (формат MLflow и `model.pkl`). Модели сравниваются по MAE на validation через `mlflow.search_runs()`.
+
+Хранилище локальное: метаданные — `mlflow.db` (SQLite), артефакты — `mlruns/`, оба в Git не попадают. UI по желанию:
+
+```bash
+mlflow ui --backend-store-uri sqlite:///mlflow.db
+```

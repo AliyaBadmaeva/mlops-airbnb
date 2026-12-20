@@ -39,12 +39,15 @@
 │   ├── features.py            # выбор признаков, TypeCaster
 │   ├── pipeline.py            # сборка / оценка / сохранение Pipeline, разбиение по снимкам
 │   ├── train.py               # batch-обучение (Docker-сервис train)
-│   └── api.py                 # FastAPI: POST /predict (Docker-сервис api)
+│   ├── api.py                 # FastAPI: POST /predict (Docker-сервис api)
+│   └── predict_batch.py       # CSV с предсказаниями для Streamlit
 ├── tests/                     # pytest: данные, Pipeline, save/load, API
+├── predictions/               # baseline.csv (июнь) и new.csv (сентябрь) для Streamlit
 ├── docker/
 │   ├── train.Dockerfile
 │   └── api.Dockerfile
 ├── compose.yaml               # train -> api, общий volume model-data
+├── app.py                     # Streamlit-приложение анализа предсказаний
 ├── .github/workflows/tests.yml
 ├── requirements.txt           # ядро (Docker, CI)
 ├── requirements-dev.txt       # + Jupyter, MLflow, Streamlit, pytest
@@ -152,3 +155,17 @@ pytest
 ## CI
 
 `.github/workflows/tests.yml` запускает `pytest` на каждый push и pull request (и вручную): Python 3.11, зависимости из `requirements.txt`. S3-ключи, Docker и MLflow не нужны.
+
+## Streamlit: анализ предсказаний
+
+```bash
+streamlit run app.py
+```
+
+По умолчанию открываются готовые `predictions/baseline.csv` (прогнозы на июне) и `predictions/new.csv` (на сентябре), поэтому приложение работает без S3. Пересоздать их: `python -m src.train`, затем `python -m src.predict_batch`.
+
+Что показывает: число объектов, статистики и распределение прогнозов, медианный прогноз по типу жилья, качество (если есть истинная цена), сравнение базовой и новой выборок — распределения в одних интервалах, сдвиг медианы, PSI. Фильтр по типу жилья, выгрузка таблицы.
+
+Новую выборку можно загрузить в боковой панели:
+- CSV с колонкой прогноза (`prediction`, `pred`, `y_pred`, `predicted_price` …) и, если есть, истинной ценой (`target`, `price`, `actual`);
+- или CSV с сырыми признаками в формате `listings.csv` — тогда прогноз посчитает `artifacts/model.pkl`.

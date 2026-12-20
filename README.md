@@ -45,6 +45,7 @@
 │   ├── train.Dockerfile
 │   └── api.Dockerfile
 ├── compose.yaml               # train -> api, общий volume model-data
+├── .github/workflows/tests.yml
 ├── requirements.txt           # ядро (Docker, CI)
 ├── requirements-dev.txt       # + Jupyter, MLflow, Streamlit, pytest
 └── .env.example               # шаблон переменных окружения
@@ -147,3 +148,7 @@ pytest
 | `tests/test_data.py` | чтение CSV из S3 (мок), запасной локальный файл, разбор `s3://`, очистка цены, выбор признаков |
 | `tests/test_pipeline.py` | структура Pipeline, преобразования без пропусков, число предсказаний, новые категории, save/load, разбиение по снимкам |
 | `tests/test_api.py` | `POST /predict` через `fastapi.testclient.TestClient`, частичные и неверные запросы |
+
+## CI
+
+`.github/workflows/tests.yml` запускает `pytest` на каждый push и pull request (и вручную): Python 3.11, зависимости из `requirements.txt`. S3-ключи, Docker и MLflow не нужны.

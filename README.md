@@ -40,6 +40,7 @@
 │   ├── pipeline.py            # сборка / оценка / сохранение Pipeline, разбиение по снимкам
 │   ├── train.py               # batch-обучение (Docker-сервис train)
 │   └── api.py                 # FastAPI: POST /predict (Docker-сервис api)
+├── tests/                     # pytest: данные, Pipeline, save/load, API
 ├── docker/
 │   ├── train.Dockerfile
 │   └── api.Dockerfile
@@ -132,3 +133,17 @@ Invoke-RestMethod http://localhost:8000/predict -Method Post -ContentType "appli
 ```bash
 mlflow ui --backend-store-uri sqlite:///mlflow.db
 ```
+
+## Тесты
+
+```bash
+pytest
+```
+
+Тесты не требуют S3, Docker и полного обучения: синтетическая таблица в формате Inside Airbnb и мок boto3-клиента.
+
+| Файл | Что проверяется |
+|---|---|
+| `tests/test_data.py` | чтение CSV из S3 (мок), запасной локальный файл, разбор `s3://`, очистка цены, выбор признаков |
+| `tests/test_pipeline.py` | структура Pipeline, преобразования без пропусков, число предсказаний, новые категории, save/load, разбиение по снимкам |
+| `tests/test_api.py` | `POST /predict` через `fastapi.testclient.TestClient`, частичные и неверные запросы |

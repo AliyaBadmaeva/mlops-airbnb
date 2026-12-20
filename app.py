@@ -107,10 +107,23 @@ def find_column(frame: pd.DataFrame, names) -> str | None:
     return next((lower[n] for n in names if n in lower), None)
 
 
+def find_pred_column(frame: pd.DataFrame) -> str | None:
+    """Точное имя из PRED_NAMES, иначе — числовая колонка, где в имени есть pred/прогноз
+    (predicted_price_gbp, price_prediction, прогноз_цены …)."""
+    exact = find_column(frame, PRED_NAMES)
+    if exact is not None:
+        return exact
+    for col in frame.columns:
+        name = str(col).strip().lower()
+        if ("pred" in name or "прогноз" in name) and to_numeric(frame[col]).notna().mean() > 0.5:
+            return col
+    return None
+
+
 def prepare(frame: pd.DataFrame, label: str) -> pd.DataFrame:
     """Приводит CSV к виду с колонками prediction и (если есть) target."""
     frame = frame.copy()
-    pred_col = find_column(frame, PRED_NAMES)
+    pred_col = find_pred_column(frame)
     if pred_col is None:
         frame = predict_from_features(frame, label)
     else:
@@ -134,8 +147,8 @@ def prepare(frame: pd.DataFrame, label: str) -> pd.DataFrame:
 def predict_from_features(frame: pd.DataFrame, label: str) -> pd.DataFrame:
     model = load_model()
     if model is None:
-        raise CSVError("нет колонки с прогнозом (prediction), а модели artifacts/model.pkl нет, "
-                       "чтобы его посчитать. Выполните python -m src.train или загрузите CSV с прогнозами.")
+        raise CSVError("не нашла колонку с прогнозом. Назовите её prediction (подходят и pred, y_pred, "
+                       "predicted_price или любое имя с «pred»/«прогноз»). Шаблон — в боковой панели, «Формат CSV».")
     known = [c for c in model_features() if c in frame.columns]
     if len(known) < MIN_KNOWN_FEATURES:
         raise CSVError(f"нет колонки с прогнозом, а признаков модели найдено {len(known)}. "
